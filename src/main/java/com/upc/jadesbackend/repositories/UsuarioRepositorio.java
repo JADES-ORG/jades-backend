@@ -13,6 +13,7 @@ import java.util.List;
 public interface UsuarioRepositorio extends JpaRepository<Usuario, Long> {
     Optional<Usuario> findByCorreoUsuarioIgnoreCase(String correoUsuario);
     boolean existsByCorreoUsuarioIgnoreCase(String correoUsuario);
+    boolean existsByDniUsuario(String dniUsuario);
     List<Usuario> findAllByRolAndActivoTrueOrderByNombreUsuarioAsc(String rol);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -3,6 +3,8 @@ package com.upc.jadesbackend.security.controllers;
 import com.upc.jadesbackend.security.dtos.ResponseLoginDTO;
 import com.upc.jadesbackend.security.dtos.RequestLoginDTO;
 import com.upc.jadesbackend.security.services.AutenticacionService;
+import com.upc.jadesbackend.security.services.RegistroClienteService;
+import com.upc.jadesbackend.security.dtos.RequestRegistroClienteDTO;
 import com.upc.jadesbackend.security.services.RecuperacionContrasenaService;
 import com.upc.jadesbackend.security.dtos.RecuperacionContrasenaDTO.*;
 
@@ -23,10 +25,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class AutenticacionController {
     private final AutenticacionService servicio;
     private final RecuperacionContrasenaService recuperacion;
+    private final RegistroClienteService registro;
 
-    public AutenticacionController(AutenticacionService servicio, RecuperacionContrasenaService recuperacion) {
+    public AutenticacionController(AutenticacionService servicio, RecuperacionContrasenaService recuperacion, RegistroClienteService registro) {
         this.servicio = servicio;
         this.recuperacion = recuperacion;
+        this.registro = registro;
+    }
+
+    @PostMapping("/registrar-cliente")
+    @SecurityRequirements
+    public ResponseEntity<Void> registrarCliente(@Valid @RequestBody RequestRegistroClienteDTO solicitud) {
+        registro.registrar(solicitud);
+        return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).build();
     }
 
     @PostMapping("/iniciar-sesion")

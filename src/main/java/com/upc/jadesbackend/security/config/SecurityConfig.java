@@ -68,6 +68,7 @@ public class SecurityConfig {
                                 response.sendError(HttpServletResponse.SC_FORBIDDEN, "Acceso denegado")))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/v1/autenticacion/iniciar-sesion",
+                                "/api/v1/autenticacion/registrar-cliente",
                                 "/api/v1/autenticacion/recuperar-contrasena",
                                 "/api/v1/autenticacion/verificar-codigo",
                                 "/api/v1/autenticacion/restablecer-contrasena").permitAll()

@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
 import java.util.List;
 import java.util.Locale;
-import org.springframework.security.crypto.password.PasswordEncoder;
+
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -18,38 +18,30 @@ public class ClienteService {
     private final ClienteRepositorio repositorio;
     private final AccesoNegocioService acceso;
     private final UsuarioRepositorio usuarios;
-    private final PasswordEncoder encoder;
 
     public ResponseClienteDTO registrar(Long tienda, RequestAltaClienteDTO dto, UsuarioPrincipal usuario) {
-        Cliente e = new Cliente();
-        e.setIdTienda(acceso.exigir(tienda, usuario));
-        e.setEstadoCliente("ACTIVO");
+        Tienda establecimiento = acceso.exigir(tienda, usuario);
         String correo = dto.correoCliente().trim().toLowerCase(Locale.ROOT);
-        aplicar(tienda, e, new RequestClienteDTO(dto.nombreCliente(), dto.dniCliente(), dto.telefonoCliente()));
-        e.setCorreoCliente(correo);
-        Usuario cuenta = usuarios.findByCorreoUsuarioIgnoreCase(correo).orElse(null);
-        if (cuenta != null) {
-            if (!"CLIENTE".equals(cuenta.getRol()) || !Boolean.TRUE.equals(cuenta.getActivo()))
-                throw new NegocioException(HttpStatus.CONFLICT, "No es posible vincular esa cuenta");
-            List<Cliente> fichas = repositorio.findAllByIdUsuario_IdOrderByIdAsc(cuenta.getId());
-            if (fichas.isEmpty() || fichas.stream().anyMatch(f -> !dto.dniCliente().equals(f.getDniCliente())))
-                throw new NegocioException(HttpStatus.CONFLICT, "El correo y DNI no corresponden a la misma cuenta");
-            if (repositorio.findByIdUsuario_IdAndIdTienda_Id(cuenta.getId(), tienda).isPresent())
-                throw new NegocioException(HttpStatus.CONFLICT, "La cuenta ya está vinculada a esta tienda");
-        } else {
-            if (dto.contrasenaTemporal() == null || dto.contrasenaTemporal().isBlank())
-                throw new NegocioException(HttpStatus.BAD_REQUEST, "La contraseña temporal es obligatoria para una cuenta nueva");
-            cuenta = new Usuario();
-            cuenta.setRol("CLIENTE");
-            cuenta.setActivo(true);
-            cuenta.setNombreUsuario(dto.nombreCliente());
-            cuenta.setCorreoUsuario(correo);
-            cuenta.setTelefonoUsuario(dto.telefonoCliente());
-            cuenta.setPasswordHash(encoder.encode(dto.contrasenaTemporal()));
-            cuenta = usuarios.save(cuenta);
-        }
+        Usuario cuenta = usuarios.findByCorreoUsuarioIgnoreCase(correo)
+                .orElseThrow(() -> new NegocioException(HttpStatus.NOT_FOUND, "El cliente debe crear su cuenta en JADES antes de vincularse"));
+        if (!"CLIENTE".equals(cuenta.getRol()) || !Boolean.TRUE.equals(cuenta.getActivo()))
+            throw new NegocioException(HttpStatus.CONFLICT, "No es posible vincular esa cuenta");
+        String dni = cuenta.getDniUsuario();
+        if (dni == null || !dni.matches("[0-9]{8}"))
+            throw new NegocioException(HttpStatus.CONFLICT, "La cuenta requiere regularizar su DNI antes de vincularse");
+        if (repositorio.findByIdUsuario_IdAndIdTienda_Id(cuenta.getId(), tienda).isPresent())
+            throw new NegocioException(HttpStatus.CONFLICT, "La cuenta ya está vinculada a esta tienda");
+        Cliente e = new Cliente();
+        e.setIdTienda(establecimiento);
         e.setIdUsuario(cuenta);
-        return ResponseClienteDTO.de(repositorio.save(e));
+        e.setEstadoCliente("ACTIVO");
+        aplicar(tienda, e, new RequestClienteDTO(cuenta.getNombreUsuario(), dni, cuenta.getTelefonoUsuario()));
+        e.setCorreoCliente(cuenta.getCorreoUsuario());
+        try {
+            return ResponseClienteDTO.de(repositorio.saveAndFlush(e));
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            throw new NegocioException(HttpStatus.CONFLICT, "Ya existe un cliente con esa cuenta o DNI en la tienda");
+        }
     }
     public ResponseClienteDTO actualizar(Long tienda, Long id, RequestClienteDTO dto, UsuarioPrincipal usuario) {
         acceso.exigir(tienda, usuario);

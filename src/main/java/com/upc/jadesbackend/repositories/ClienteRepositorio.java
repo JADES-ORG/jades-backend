@@ -22,6 +22,8 @@ public interface ClienteRepositorio  extends JpaRepository<Cliente, Long> {
     Optional<Cliente> bloquearPorIdYTienda(@Param("id") Long id, @Param("tienda") Long tienda);
     boolean existsByIdTienda_IdAndDniClienteAndIdNot(Long tienda, String dni, Long id);
     List<Cliente> findAllByIdUsuario_IdOrderByIdAsc(Long idUsuario);
+    boolean existsByDniCliente(String dniCliente);
+    List<Cliente> findAllByDniCliente(String dniCliente);
     Optional<Cliente> findByIdUsuario_IdAndIdTienda_Id(Long idUsuario, Long idTienda);
 
     List<Cliente> findAllByIdTienda_Id(Long idTienda);
