@@ -115,6 +115,10 @@ public class FacturacionCorteService {
         YearMonth cicloFacturacion = ciclo != null ? ciclo : YearMonth.now(ZONA_PERU);
         LocalDate fechaRef = fechaEvaluacion != null ? fechaEvaluacion : LocalDate.now(ZONA_PERU);
 
+        if (cicloFacturacion.isAfter(YearMonth.now(ZONA_PERU).plusMonths(1))) {
+            throw new NegocioException(HttpStatus.BAD_REQUEST, "Solo se puede consultar hasta el siguiente periodo de facturación");
+        }
+
         List<Cliente> listaClientes = clientes.findAllByIdTienda_Id(idTienda);
         List<ResponseListadoCorteDTO> resultado = new ArrayList<>();
 
@@ -380,7 +384,8 @@ public class FacturacionCorteService {
         cortesHistoricos.stream().filter(Objects::nonNull).forEach(f -> {
             if (!cierres.containsKey(f)) cierres.put(f, null);
         });
-        if (cierres.isEmpty() && ciclo.equals(YearMonth.now(ZONA_PERU)) && !obligaciones.isEmpty()) {
+        YearMonth mesActual = YearMonth.now(ZONA_PERU);
+        if (cierres.isEmpty() && (ciclo.equals(mesActual) || ciclo.equals(mesActual.plusMonths(1))) && !obligaciones.isEmpty()) {
             cierres.put(LocalDateTime.of(CalendarioCreditoUtil.fechaEnMes(ciclo, condicion.getDiaCorte()), condicion.getHoraCorte()), null);
         }
         return cierres.entrySet().stream().map(e -> new ResponseListadoCorteDTO.CierreCorte(e.getKey(), e.getValue())).toList();
