@@ -29,7 +29,7 @@ public class Tienda {
 
     @Size(max = 11)
     @NotNull
-    @Column(name = "documento_tienda", nullable = false, length = 11, unique = true)
+    @Column(name = "documento_tienda", nullable = false, length = 11)
     private String documentoTienda;
 
     @Size(max = 50)
