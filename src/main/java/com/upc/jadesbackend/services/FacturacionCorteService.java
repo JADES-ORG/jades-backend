@@ -235,6 +235,7 @@ public class FacturacionCorteService {
         }
         List<PagoRegistrado> historial = new ArrayList<>();
         BigDecimal totalPagadoListado = BigDecimal.ZERO;
+        int cantidadPagosPeriodo = 0;
 
         List<ObligacionExigible> obligaciones = new ArrayList<>();
         BigDecimal totalCapital = BigDecimal.ZERO;
@@ -258,8 +259,8 @@ public class FacturacionCorteService {
             Pago pago = pagosPorCuota.get(c.getId());
             if (pago != null) {
                 YearMonth cicloObligacion = CalendarioCreditoUtil.cicloHistoricoCuota(c);
-                boolean pertenece = ciclo.equals(cicloObligacion)
-                        || ciclo.equals(YearMonth.from(pago.getFechaPagoEfectivo()));
+                boolean cobradoEnPeriodo = ciclo.equals(YearMonth.from(pago.getFechaPagoEfectivo()));
+                boolean pertenece = ciclo.equals(cicloObligacion) || cobradoEnPeriodo;
                 if (pertenece) {
                     if (moneda == null) moneda = v.getMonedaVenta();
                     validarMoneda(moneda, v);
@@ -276,7 +277,10 @@ public class FacturacionCorteService {
                                     todosPagos.stream().filter(p -> ocurrioHasta(p.getFechaPagoEfectivo(), p.getHoraPagoEfectivo(), fechaRef, limiteCorte)).toList()),
                             saldoAlCierrePago(cred, pago.getFechaPagoEfectivo(), limiteCorte == null ? todosPagos : todosPagos.stream().filter(p -> ocurrioHasta(p.getFechaPagoEfectivo(), p.getHoraPagoEfectivo(), fechaRef, limiteCorte)).toList()),
                             v.getMonedaVenta(), "PAGADA", detallesVenta(v)));
-                    totalPagadoListado = totalPagadoListado.add(pago.getTotalExigible());
+                    if (cobradoEnPeriodo) {
+                        totalPagadoListado = totalPagadoListado.add(pago.getTotalExigible());
+                        cantidadPagosPeriodo++;
+                    }
                 }
                 continue;
             }
@@ -333,7 +337,7 @@ public class FacturacionCorteService {
                 obligaciones.size(),
                 cuotasEnMoraCount,
                 CalculoFinancieroUtil.redondearMoneda(totalPagadoListado),
-                historial.size()
+                cantidadPagosPeriodo
         );
 
         LocalDateTime corteUnico = valorUnico(cortesHistoricos);
@@ -399,8 +403,24 @@ public class FacturacionCorteService {
         validarAcceso(principal, cliente);
         ReporteCorte reporte = reportes.findByIdCliente_IdAndFechaCorte(idCliente, fechaCorte)
                 .orElseThrow(() -> new NegocioException(HttpStatus.NOT_FOUND, "El listado todavía no ha sido generado"));
-        return new ResponseListadoCorteDTO.ListadoGenerado(reporte.getFechaCorte(), reporte.getFechaGeneracion(),
-                json.readValue(reporte.getListado(), ResponseListadoCorteDTO.class));
+        ResponseListadoCorteDTO listado = json.readValue(reporte.getListado(), ResponseListadoCorteDTO.class);
+        YearMonth ciclo = YearMonth.parse(listado.ciclo());
+        List<PagoRegistrado> cobros = listado.pagosRegistrados().stream()
+                .filter(p -> p.fechaPagoEfectivo() != null && ciclo.equals(YearMonth.from(p.fechaPagoEfectivo())))
+                .toList();
+        ResumenCorte original = listado.resumen();
+        BigDecimal totalCobrado = cobros.stream().map(PagoRegistrado::totalPagado)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        ResumenCorte resumen = new ResumenCorte(original.totalComprasCiclo(), original.totalCapitalExigible(),
+                original.totalInteresesPeriodo(), original.totalMoraAcumulada(), original.totalExigible(),
+                original.cantidadCompras(), original.cantidadObligaciones(), original.cantidadCuotasEnMora(),
+                CalculoFinancieroUtil.redondearMoneda(totalCobrado), cobros.size());
+        ResponseListadoCorteDTO consulta = new ResponseListadoCorteDTO(
+                listado.idCliente(), listado.nombreCliente(), listado.documentoCliente(), listado.idTienda(),
+                listado.nombreTienda(), listado.ciclo(), listado.fechaCorteAnterior(), listado.fechaCorteActual(),
+                listado.horaCorte(), listado.fechaLimitePago(), listado.calendariosMultiples(), listado.calendarioIncompleto(),
+                listado.moneda(), resumen, listado.compras(), listado.obligaciones(), listado.pagosRegistrados(), listado.cierres());
+        return new ResponseListadoCorteDTO.ListadoGenerado(reporte.getFechaCorte(), reporte.getFechaGeneracion(), consulta);
     }
 
     private BigDecimal saldoAlCierrePago(Credito credito, LocalDate fechaPago, List<Pago> lista) {

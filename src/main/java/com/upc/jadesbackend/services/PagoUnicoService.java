@@ -1,6 +1,7 @@
 package com.upc.jadesbackend.services;
 
 import com.upc.jadesbackend.dtos.ResponsePagoUnicoDTO;
+import com.upc.jadesbackend.dtos.ResponseTasasPactadasDTO;
 import com.upc.jadesbackend.entities.*;
 import com.upc.jadesbackend.exceptions.NegocioException;
 import com.upc.jadesbackend.repositories.*;
@@ -237,7 +238,8 @@ public class PagoUnicoService {
                 pago == null ? null : pago.getHoraPagoEfectivo(),
                 pago == null ? null : pago.getInteresPagado(),
                 pago == null ? null : pago.getMoraPagada(),
-                pago == null ? null : pago.getTotalExigible()
+                pago == null ? null : pago.getTotalExigible(),
+                ResponseTasasPactadasDTO.desde(credito.getCondicionesAplicadas(), credito.getTasaMoraDiariaAplicada())
         );
     }
 }

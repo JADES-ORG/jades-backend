@@ -25,7 +25,8 @@ public record ResponseCronogramaDTO(
         BigDecimal ajusteUltimaCuota,
         BigDecimal interesesTotales,
         BigDecimal totalFinanciamiento,
-        List<CuotaCronograma> cuotas
+        List<CuotaCronograma> cuotas,
+        ResponseTasasPactadasDTO tasasPactadas
 ) {
     public record CuotaCronograma(
             int numeroCuota,

@@ -26,5 +26,6 @@ public record ResponsePagoUnicoDTO(
         LocalTime horaPagoEfectivo,
         BigDecimal interesPagado,
         BigDecimal moraPagada,
-        BigDecimal totalPagado
+        BigDecimal totalPagado,
+        ResponseTasasPactadasDTO tasasPactadas
 ) {}

@@ -2,6 +2,7 @@ package com.upc.jadesbackend.services;
 
 import com.upc.jadesbackend.dtos.RequestSimularCronogramaDTO;
 import com.upc.jadesbackend.dtos.ResponseCronogramaDTO;
+import com.upc.jadesbackend.dtos.ResponseTasasPactadasDTO;
 import com.upc.jadesbackend.entities.*;
 import com.upc.jadesbackend.exceptions.NegocioException;
 import com.upc.jadesbackend.repositories.*;
@@ -268,7 +269,7 @@ public class CronogramaService {
         return new ResponseCronogramaDTO(idCredito, codigo, idVenta, moneda, plan.fechaVenta(), plan.fechaCorte(),
                 plan.fechaFinGracia(), plan.diasGracia(), plan.tem(), plan.ted(), capitalVenta,
                 plan.capitalCapitalizado().subtract(capitalVenta), plan.capitalCapitalizado(), filas.size(),
-                r.cuotaBase(), r.ajusteUltimaCuota(), r.interesesTotales(), r.totalFinanciamiento(), filas);
+                r.cuotaBase(), r.ajusteUltimaCuota(), r.interesesTotales(), r.totalFinanciamiento(), filas, null);
     }
 
     private ResponseCronogramaDTO desdeEntidades(Venta venta, Credito credito) {
@@ -304,7 +305,8 @@ public class CronogramaService {
                 diasGracia, tem, ted, credito.getCapitalVenta(),
                 credito.getCapitalCapitalizado().subtract(credito.getCapitalVenta()), credito.getCapitalCapitalizado(),
                 filas.size(), credito.getCuotaMensual(), ajuste, credito.getInteresesTotales(),
-                credito.getTotalFinanciamiento(), filas);
+                credito.getTotalFinanciamiento(), filas,
+                ResponseTasasPactadasDTO.desde(pactadas, credito.getTasaMoraDiariaAplicada()));
     }
 
     // ------------------------------------------------------------------
