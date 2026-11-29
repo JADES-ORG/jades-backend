@@ -52,9 +52,6 @@ public class TiendaService {
     @Transactional
     public ResponseTiendaDTO registrar(RequestRegistrarTiendaDTO dto, Long idResponsable) {
         String documento = dto.documentoTienda().trim();
-        if (tiendas.existsByDocumentoTienda(documento)) {
-            throw new NegocioException(HttpStatus.CONFLICT, "Ya existe una tienda con el documento indicado");
-        }
         if ((dto.administrador() == null) == (dto.idAdministradorExistente() == null)) {
             throw new NegocioException(HttpStatus.BAD_REQUEST, "Selecciona un administrador del negocio existente o registra uno nuevo");
         }
@@ -203,9 +200,6 @@ public class TiendaService {
         exigirAdministradorSistema(principal);
         Tienda tienda = bloquearTiendaActiva(idTienda);
         String documento = dto.documentoTienda().trim();
-        if (tiendas.existsByDocumentoTiendaAndIdNot(documento, idTienda)) {
-            throw new NegocioException(HttpStatus.CONFLICT, "Ya existe una tienda con el documento indicado");
-        }
         Map<String, Object> antes = datosTienda(tienda);
         tienda.setRazonSocial(dto.razonSocial().trim());
         tienda.setDocumentoTienda(documento);
