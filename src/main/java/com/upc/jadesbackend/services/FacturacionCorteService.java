@@ -16,6 +16,7 @@ import com.upc.jadesbackend.util.CalendarioCreditoUtil;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -50,6 +51,8 @@ public class FacturacionCorteService {
     private final MoraService moraService;
     private final UsuarioTiendaRepositorio accesos;
     private final ClienteService fichas;
+    private final ReporteCorteRepositorio reportes;
+    private final JsonMapper json;
 
     public FacturacionCorteService(ClienteRepositorio clientes,
                                    CondicionCreditoRepositorio condiciones,
@@ -58,7 +61,8 @@ public class FacturacionCorteService {
                                    CuotaRepositorio cuotas,
                                    PagoRepositorio pagos,
                                    MoraService moraService,
-                                   UsuarioTiendaRepositorio accesos, ClienteService fichas) {
+                                   UsuarioTiendaRepositorio accesos, ClienteService fichas,
+                                   ReporteCorteRepositorio reportes, JsonMapper json) {
         this.clientes = clientes;
         this.condiciones = condiciones;
         this.ventas = ventas;
@@ -68,6 +72,8 @@ public class FacturacionCorteService {
         this.moraService = moraService;
         this.accesos = accesos;
         this.fichas = fichas;
+        this.reportes = reportes;
+        this.json = json;
     }
 
     /**
@@ -143,6 +149,10 @@ public class FacturacionCorteService {
     // ------------------------------------------------------------------
 
     ResponseListadoCorteDTO construirListadoCorte(Cliente cliente, YearMonth ciclo, LocalDate fechaRef) {
+        return construirListadoCorte(cliente, ciclo, fechaRef, null);
+    }
+
+    ResponseListadoCorteDTO construirListadoCorte(Cliente cliente, YearMonth ciclo, LocalDate fechaRef, LocalDateTime limiteCorte) {
         CondicionCredito condicion = condiciones.findByIdCliente_Id(cliente.getId())
                 .orElseThrow(() -> new NegocioException(HttpStatus.CONFLICT,
                         "El cliente no tiene condiciones de crédito configuradas"));
@@ -160,7 +170,7 @@ public class FacturacionCorteService {
         Set<LocalDate> vencimientosDelCiclo = new HashSet<>();
 
         for (Venta v : todasVentas) {
-            if ("ANULADA".equalsIgnoreCase(v.getEstadoVenta()) || v.getFechaVenta().isAfter(fechaRef)) {
+            if ("ANULADA".equalsIgnoreCase(v.getEstadoVenta()) || !ocurrioHasta(v.getFechaVenta(), v.getHoraVenta(), fechaRef, limiteCorte)) {
                 continue;
             }
 
@@ -169,7 +179,8 @@ public class FacturacionCorteService {
             LocalDateTime corteVenta = CalendarioCreditoUtil.corteHistoricoVenta(v, creditoVenta);
             if (corteVenta == null)
                 throw new NegocioException(HttpStatus.CONFLICT, "Falta la fecha de corte histórica de la venta " + v.getId());
-            boolean pertenece = YearMonth.from(corteVenta).equals(ciclo);
+            boolean pertenece = YearMonth.from(corteVenta).equals(ciclo)
+                    && (limiteCorte == null || !corteVenta.isAfter(limiteCorte));
 
             if (pertenece) {
                 if (moneda == null) moneda = v.getMonedaVenta();
@@ -214,7 +225,7 @@ public class FacturacionCorteService {
         Map<Long, Pago> pagosPorCuota = new HashMap<>();
         for (Pago p : todosPagos) {
             if (p.getIdCuota() != null && p.getFechaPagoEfectivo() != null
-                    && !p.getFechaPagoEfectivo().isAfter(fechaRef)) {
+                    && ocurrioHasta(p.getFechaPagoEfectivo(), p.getHoraPagoEfectivo(), fechaRef, limiteCorte)) {
                 pagosPorCuota.put(p.getIdCuota().getId(), p);
             }
         }
@@ -231,7 +242,13 @@ public class FacturacionCorteService {
         for (Cuota c : todasCuotas) {
             Credito cred = c.getIdCredito();
             Venta v = cred.getIdVenta();
-            if ("ANULADA".equalsIgnoreCase(v.getEstadoVenta()) || v.getFechaVenta().isAfter(fechaRef)) continue;
+            if ("ANULADA".equalsIgnoreCase(v.getEstadoVenta()) || !ocurrioHasta(v.getFechaVenta(), v.getHoraVenta(), fechaRef, limiteCorte)) continue;
+            LocalDateTime corteCuota = CalendarioCreditoUtil.corteHistoricoCuota(c);
+            if (limiteCorte != null) {
+                if (corteCuota == null && esExigibleEnCiclo(c, ciclo))
+                    throw new NegocioException(HttpStatus.CONFLICT, "Falta la fecha de corte histórica de la cuota " + c.getId());
+                if (corteCuota == null || corteCuota.isAfter(limiteCorte)) continue;
+            }
 
             LocalDate venc = c.getFechaVencimiento();
             Pago pago = pagosPorCuota.get(c.getId());
@@ -251,7 +268,9 @@ public class FacturacionCorteService {
                             v.getFechaVenta(), CalendarioCreditoUtil.corteHistoricoCuota(c), venc, pago.getFechaPagoEfectivo(), pago.getHoraPagoEfectivo(),
                             pago.getMedioPago(), pago.getDiasAtraso(), pago.getCapitalPagado(),
                             pago.getInteresPagado(), pago.getMoraPagada(), pago.getTotalExigible(),
-                            cred.getSaldoCredito(), saldoAlCierrePago(cred, pago.getFechaPagoEfectivo(), todosPagos),
+                            limiteCorte == null ? cred.getSaldoCredito() : saldoAlCierrePago(cred, fechaRef,
+                                    todosPagos.stream().filter(p -> ocurrioHasta(p.getFechaPagoEfectivo(), p.getHoraPagoEfectivo(), fechaRef, limiteCorte)).toList()),
+                            saldoAlCierrePago(cred, pago.getFechaPagoEfectivo(), limiteCorte == null ? todosPagos : todosPagos.stream().filter(p -> ocurrioHasta(p.getFechaPagoEfectivo(), p.getHoraPagoEfectivo(), fechaRef, limiteCorte)).toList()),
                             v.getMonedaVenta(), "PAGADA", detallesVenta(v)));
                     totalPagadoListado = totalPagadoListado.add(pago.getTotalExigible());
                 }
@@ -265,7 +284,7 @@ public class FacturacionCorteService {
 
                 if (moneda == null) moneda = v.getMonedaVenta();
                 validarMoneda(moneda, v);
-                ResponseCalculoMoraDTO moraDto = moraService.construirDetalleMora(c, cred, v, fechaRef);
+                ResponseCalculoMoraDTO moraDto = moraService.construirDetalleMora(c, cred, v, fechaRef, limiteCorte);
 
                 obligaciones.add(new ObligacionExigible(
                         c.getId(),
@@ -338,8 +357,45 @@ public class FacturacionCorteService {
                 resumen,
                 comprasCiclo,
                 obligaciones,
-                historial
+                historial,
+                limiteCorte == null ? consultarCierres(cliente, ciclo, condicion, cortesHistoricos, obligaciones) : List.of()
         );
+    }
+
+    static boolean ocurrioHasta(LocalDate fecha, LocalTime hora, LocalDate fechaRef, LocalDateTime limiteCorte) {
+        if (fecha == null || fecha.isAfter(fechaRef)) return false;
+        if (limiteCorte == null || !fecha.equals(limiteCorte.toLocalDate())) return true;
+        if (hora == null)
+            throw new NegocioException(HttpStatus.CONFLICT, "Falta la hora de una operación realizada el día del corte");
+        return !hora.isAfter(limiteCorte.toLocalTime());
+    }
+
+    private List<ResponseListadoCorteDTO.CierreCorte> consultarCierres(
+            Cliente cliente, YearMonth ciclo, CondicionCredito condicion, Set<LocalDateTime> cortesHistoricos,
+            List<ObligacionExigible> obligaciones) {
+        Map<LocalDateTime, LocalDateTime> cierres = new TreeMap<>();
+        reportes.findAllByIdCliente_IdAndFechaCorteGreaterThanEqualAndFechaCorteLessThanOrderByFechaCorteAsc(
+                cliente.getId(), ciclo.atDay(1).atStartOfDay(), ciclo.plusMonths(1).atDay(1).atStartOfDay())
+                .forEach(r -> cierres.put(r.getFechaCorte(), r.getFechaGeneracion()));
+        cortesHistoricos.stream().filter(Objects::nonNull).forEach(f -> {
+            if (!cierres.containsKey(f)) cierres.put(f, null);
+        });
+        if (cierres.isEmpty() && ciclo.equals(YearMonth.now(ZONA_PERU)) && !obligaciones.isEmpty()) {
+            cierres.put(LocalDateTime.of(CalendarioCreditoUtil.fechaEnMes(ciclo, condicion.getDiaCorte()), condicion.getHoraCorte()), null);
+        }
+        return cierres.entrySet().stream().map(e -> new ResponseListadoCorteDTO.CierreCorte(e.getKey(), e.getValue())).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ResponseListadoCorteDTO.ListadoGenerado consultarListadoGenerado(
+            Long idCliente, LocalDateTime fechaCorte, UsuarioPrincipal principal) {
+        Cliente cliente = clientes.findById(idCliente)
+                .orElseThrow(() -> new NegocioException(HttpStatus.NOT_FOUND, "Cliente no encontrado"));
+        validarAcceso(principal, cliente);
+        ReporteCorte reporte = reportes.findByIdCliente_IdAndFechaCorte(idCliente, fechaCorte)
+                .orElseThrow(() -> new NegocioException(HttpStatus.NOT_FOUND, "El listado todavía no ha sido generado"));
+        return new ResponseListadoCorteDTO.ListadoGenerado(reporte.getFechaCorte(), reporte.getFechaGeneracion(),
+                json.readValue(reporte.getListado(), ResponseListadoCorteDTO.class));
     }
 
     private BigDecimal saldoAlCierrePago(Credito credito, LocalDate fechaPago, List<Pago> lista) {

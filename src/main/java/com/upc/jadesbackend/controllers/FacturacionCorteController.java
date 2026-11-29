@@ -9,6 +9,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.List;
 
@@ -69,6 +70,15 @@ public class FacturacionCorteController {
 
         YearMonth ym = parsearCiclo(ciclo);
         return servicio.consultarMiListadoCorte(ym, fechaEvaluacion, principal.getId(), idTienda);
+    }
+
+    @GetMapping("/clientes/{idCliente}/generado")
+    @PreAuthorize("hasAnyRole('ADMIN_NEGOCIO','CLIENTE')")
+    public ResponseListadoCorteDTO.ListadoGenerado consultarGenerado(
+            @PathVariable Long idCliente,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fechaCorte,
+            @AuthenticationPrincipal UsuarioPrincipal principal) {
+        return servicio.consultarListadoGenerado(idCliente, fechaCorte, principal);
     }
 
     private static YearMonth parsearCiclo(String ciclo) {

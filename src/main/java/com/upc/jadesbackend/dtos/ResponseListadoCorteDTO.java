@@ -28,8 +28,14 @@ public record ResponseListadoCorteDTO(
         ResumenCorte resumen,
         List<CompraCiclo> compras,
         List<ObligacionExigible> obligaciones,
-        List<PagoRegistrado> pagosRegistrados
+        List<PagoRegistrado> pagosRegistrados,
+        List<CierreCorte> cierres
 ) {
+    public record CierreCorte(LocalDateTime fechaCorte, LocalDateTime fechaGeneracion) {}
+
+    public record ListadoGenerado(LocalDateTime fechaCorte, LocalDateTime fechaGeneracion,
+                                  ResponseListadoCorteDTO listado) {}
+
     public record ResumenCorte(
             BigDecimal totalComprasCiclo,
             BigDecimal totalCapitalExigible,

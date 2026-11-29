@@ -27,4 +27,7 @@ public interface ClienteRepositorio  extends JpaRepository<Cliente, Long> {
     Optional<Cliente> findByIdUsuario_IdAndIdTienda_Id(Long idUsuario, Long idTienda);
 
     List<Cliente> findAllByIdTienda_Id(Long idTienda);
+
+    @Query("select c.id, c.idTienda.id from Cliente c")
+    List<Object[]> identificarClientesParaCorte();
 }

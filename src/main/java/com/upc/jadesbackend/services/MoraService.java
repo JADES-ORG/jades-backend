@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.*;
 
 /**
@@ -97,11 +98,15 @@ public class MoraService {
     // ------------------------------------------------------------------
 
     ResponseCalculoMoraDTO construirDetalleMora(Cuota cuota, Credito credito, Venta venta, LocalDate fechaRef) {
+        return construirDetalleMora(cuota, credito, venta, fechaRef, null);
+    }
+
+    ResponseCalculoMoraDTO construirDetalleMora(Cuota cuota, Credito credito, Venta venta, LocalDate fechaRef, LocalDateTime limiteCorte) {
         Optional<Pago> pagoOpt = pagos.findByIdCuota_Id(cuota.getId());
         String moneda = venta.getMonedaVenta() != null ? venta.getMonedaVenta() : "PEN";
         BigDecimal tasaMoraDiaria = credito.getTasaMoraDiariaAplicada();
 
-        if (pagoOpt.filter(p -> p.getFechaPagoEfectivo() != null && !p.getFechaPagoEfectivo().isAfter(fechaRef)).isPresent()) {
+        if (pagoOpt.filter(p -> FacturacionCorteService.ocurrioHasta(p.getFechaPagoEfectivo(), p.getHoraPagoEfectivo(), fechaRef, limiteCorte)).isPresent()) {
             Pago p = pagoOpt.get();
             return new ResponseCalculoMoraDTO(
                     cuota.getId(),
