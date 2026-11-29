@@ -56,7 +56,7 @@ public class TiendaService {
             throw new NegocioException(HttpStatus.CONFLICT, "Ya existe una tienda con el documento indicado");
         }
         if ((dto.administrador() == null) == (dto.idAdministradorExistente() == null)) {
-            throw new NegocioException(HttpStatus.BAD_REQUEST, "Selecciona un administrador existente o registra uno nuevo");
+            throw new NegocioException(HttpStatus.BAD_REQUEST, "Selecciona un administrador del negocio existente o registra uno nuevo");
         }
         Usuario administrador;
         if (dto.idAdministradorExistente() != null) {
@@ -66,13 +66,16 @@ public class TiendaService {
         } else {
             String correoAdmin = dto.administrador().correoUsuario().trim().toLowerCase(java.util.Locale.ROOT);
             if (usuarios.existsByCorreoUsuarioIgnoreCase(correoAdmin)) {
-                throw new NegocioException(HttpStatus.CONFLICT, "El correo ya está registrado; selecciona el administrador existente");
+                throw new NegocioException(HttpStatus.CONFLICT, "El correo ya está registrado; selecciona el administrador del negocio existente");
             }
             administrador = new Usuario();
             administrador.setRol("ADMIN_NEGOCIO");
             administrador.setNombreUsuario(dto.administrador().nombreUsuario().trim());
             administrador.setCorreoUsuario(correoAdmin);
             administrador.setTelefonoUsuario(dto.administrador().telefonoUsuario());
+            if (dto.administrador().contrasena().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+                throw new NegocioException(HttpStatus.BAD_REQUEST, "La contraseña no puede superar 72 bytes");
+            }
             administrador.setPasswordHash(encoder.encode(dto.administrador().contrasena()));
             administrador.setActivo(true);
             administrador = usuarios.saveAndFlush(administrador);

@@ -86,9 +86,9 @@ public class RecuperacionContrasenaService {
                 || !coincide(solicitud.token, token)) {
             throw new NegocioException(HttpStatus.BAD_REQUEST, "La autorización de recuperación es inválida o venció");
         }
-        if (nuevaContrasena == null || nuevaContrasena.isBlank() || nuevaContrasena.length() < 12
+        if (nuevaContrasena == null || nuevaContrasena.isBlank() || nuevaContrasena.length() < 8
                 || nuevaContrasena.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new NegocioException(HttpStatus.BAD_REQUEST, "La nueva contraseña debe tener al menos 12 caracteres y máximo 72 bytes UTF-8");
+            throw new NegocioException(HttpStatus.BAD_REQUEST, "La nueva contraseña debe tener al menos 8 caracteres y máximo 72 bytes UTF-8");
         }
         String hashNuevo = encoder.encode(nuevaContrasena);
         transacciones.executeWithoutResult(estado -> {
