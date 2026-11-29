@@ -20,7 +20,7 @@ public final class RecuperacionContrasenaDTO {
     public record RequestRestablecer(
             @NotBlank @Email @Size(max = 150) String correo,
             @NotBlank @Pattern(regexp = "[A-Za-z0-9_-]{43}") String tokenRecuperacion,
-            @NotBlank @Size(min = 12, max = 72) String nuevaContrasena
+            @NotBlank @Size(min = 8, max = 72) String nuevaContrasena
     ) {}
 
     public record ResponseCodigo(String codigo, int expiraEnSegundos, boolean simulacion) {}
