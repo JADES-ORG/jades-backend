@@ -1,7 +1,10 @@
 # JADES Backend
 
 API REST del sistema **JADES** (control de cuentas corrientes y ventas al crédito para pequeños comercios).
-Curso Finanzas e Ingeniería Económica, UPC (Sección 7666).
+Proyecto académico del curso SI642 – Finanzas e Ingeniería Económica, UPC (ciclo 2026-20, sección 7666).
+
+- [Frontend](https://github.com/JADES-ORG/jades-frontend)
+- [Aplicación desplegada](https://77.113.176.108) (entorno académico, sujeto a disponibilidad).
 
 ---
 
@@ -10,7 +13,7 @@ Curso Finanzas e Ingeniería Económica, UPC (Sección 7666).
 | Capa | Tecnología |
 | :--- | :--- |
 | Lenguaje | Java 21 |
-| Framework | Spring Boot 4 (Web MVC, Data JPA, Security) |
+| Framework | Spring Boot 4.1.2 (Web MVC, Data JPA, Security) |
 | Base de datos | PostgreSQL |
 | Autenticación | JWT (`jjwt 0.13`) |
 | Documentación API | Swagger / OpenAPI (`springdoc`) |
@@ -34,8 +37,7 @@ src/main/java/com/upc/jadesbackend
 └── util/          Motor financiero (CalculoFinancieroUtil)
 ```
 
-Documentación adicional:
-- [Motor financiero (HU-12 / HU-14)](docs/MOTOR_FINANCIERO.md)
+El motor financiero se encuentra en [`CalculoFinancieroUtil.java`](src/main/java/com/upc/jadesbackend/util/CalculoFinancieroUtil.java).
 
 ---
 
@@ -68,6 +70,10 @@ Configura `DB_PASSWORD` y `JWT_SECRET` mediante variables de entorno también en
 | `DB_PASSWORD` | obligatorio |
 | `JWT_SECRET` | obligatorio |
 | `JWT_EXPIRATION_MS` | `1200000` (20 min) |
+| `JADES_FRONTEND_ORIGIN` | `http://localhost:5173` |
+| `PRODUCTOS_IMAGENES_DIR` | `./uploads/productos` |
+| `PRODUCTOS_IMAGENES_BASE_URL` | `http://localhost:8080` |
+| `JADES_RECUPERACION_DEMO` | `false` |
 
 Ejemplo en PowerShell si tu PostgreSQL usa otro puerto o contraseña:
 ```powershell
@@ -119,7 +125,7 @@ Los POST reciben `monto`, `fechaPagoEfectivo` (AAAA-MM-DD), `horaPagoEfectivo` (
 | GET | `/api/v1/tiendas/{id}/configuracion` | ADMIN_NEGOCIO vinculado |
 | PUT | `/api/v1/tiendas/{id}/configuracion` | ADMIN_NEGOCIO vinculado |
 
-La lista y el detalle del administrador del sistema incluyen los datos generales y los administradores vinculados, sin contraseñas ni hashes. Las respuestas conservan los campos de resumen existentes. El PUT administrativo recibe `nombreTienda`, `razonSocial`, `documentoTienda`, `giroDeNegocio`, `direccion`, `telefonoTienda` y `correoTienda`. El documento debe tener 11 dígitos y no estar registrado en otra tienda. La entidad declara una restricción UNIQUE para proteger también las altas y ediciones concurrentes; antes del arranque con ddl-auto=update, comprueba que no existan documentos duplicados en una base antigua. El PUT de configuración solo admite actualizar `nombreTienda`, `giroDeNegocio`, `telefonoTienda` y `correoTienda`; no modifica los datos legales, los usuarios, sus credenciales ni el estado de la tienda. Teléfono y correo son opcionales (null para eliminarlos). Las consultas están habilitadas para tiendas inactivas, pero ambos PUT requieren una tienda activa. La reactivación y desactivación siguen usando sus PATCH existentes. Las modificaciones se registran en la auditoría con los datos anteriores y posteriores.
+La lista y el detalle del administrador del sistema incluyen los datos generales y los administradores vinculados, sin contraseñas ni hashes. Las respuestas conservan los campos de resumen existentes. El PUT administrativo recibe `nombreTienda`, `razonSocial`, `documentoTienda`, `giroDeNegocio`, `direccion`, `telefonoTienda` y `correoTienda`. El documento debe tener 11 dígitos. Varias tiendas pueden compartir el mismo documento; el identificador interno de tienda distingue cada establecimiento. Si se reutiliza un esquema antiguo, verifica que no conserve una restricción de unicidad incompatible con esta regla. El PUT de configuración solo admite actualizar `nombreTienda`, `giroDeNegocio`, `telefonoTienda` y `correoTienda`; no modifica los datos legales, los usuarios, sus credenciales ni el estado de la tienda. Teléfono y correo son opcionales (null para eliminarlos). Las consultas están habilitadas para tiendas inactivas, pero ambos PUT requieren una tienda activa. La reactivación y desactivación siguen usando sus PATCH existentes. Las modificaciones se registran en la auditoría con los datos anteriores y posteriores.
 
 ### Imágenes de productos y servicios
 
@@ -145,7 +151,7 @@ En Docker sobre AWS, configura `PRODUCTOS_IMAGENES_DIR` con una ruta dentro del 
 El proceso del contenedor necesita permisos de escritura sobre el volumen. Conserva y respalda tanto el volumen de imágenes como PostgreSQL; no elimines el volumen al recrear el contenedor. Un volumen local sobre la VM no sustituye las copias de seguridad ni comparte archivos entre varias instancias. Las imágenes antiguas de prueba sin archivo deben cargarse nuevamente. Si cambia el dominio público, las URL absolutas ya guardadas deben actualizarse o mantenerse accesibles mediante el dominio anterior.
 
 ### 5. Ejecutar pruebas
-Las pruebas funcionales y financieras se realizarán manualmente mediante Swagger o Postman al finalizar las correcciones.
+Para verificar la API y las reglas financieras, utiliza Swagger o Postman con una base de datos de pruebas y credenciales autorizadas. Comprueba ventas antes y después del corte, tasas nominales y efectivas, pago único, cronograma francés, gracia, límites, pagos y mora, así como el aislamiento por tienda y moneda. No se debe utilizar la base desplegada para pruebas destructivas. El empaquetado Maven se realiza con `./mvnw -B clean package` (Windows: `.\mvnw.cmd -B clean package`).
 
 ---
 
@@ -160,9 +166,10 @@ Las pruebas funcionales y financieras se realizarán manualmente mediante Swagge
 ---
 
 ## Seguridad
-- Endpoint público: `POST /api/v1/autenticacion/iniciar-sesion` (devuelve el token JWT).
-- Swagger es público; el resto de endpoints requiere `Authorization: Bearer <token>`.
-- Roles: `ADMIN_NEGOCIO`, `CLIENTE` (y administrador del sistema).
+- Endpoints públicos POST bajo `/api/v1/autenticacion/`: `iniciar-sesion`, `registrar-cliente`, `recuperar-contrasena`, `verificar-codigo` y `restablecer-contrasena`.
+- Swagger/OpenAPI es público en el backend; su acceso externo depende del proxy. Los demás endpoints requieren `Authorization: Bearer <token>`.
+- Roles: `ADMIN_SISTEMA`, `ADMIN_NEGOCIO`, `CLIENTE`.
+- Spring Security utiliza JWT y sesiones sin estado. No se guardan secretos ni credenciales reales en el repositorio.
 
 ### Precios del catálogo en soles y dólares opcionales
 
@@ -179,3 +186,71 @@ El alta reutiliza una cuenta CLIENTE activa si el correo y el DNI corresponden a
 ### Registro de ventas y cortes
 
 El POST de ventas exige la cabecera `Idempotency-Key` (8 a 64 caracteres). El frontend debe generar una clave nueva por venta y reutilizarla si reintenta la misma operación; no debe usar una nueva clave al reintentar. La simulación no requiere clave. Las ventas bloquean la ficha del cliente, la condición crediticia y los productos seleccionados para evitar cambios simultáneos de estado o precio. Las restricciones únicas de correo, ficha por tienda y DNI, vínculo usuario-tienda y número de cuota protegen también las escrituras concurrentes. Antes de importar una BD existente, verificar duplicados y completar los precios USD únicamente en los productos que se ofrecerán en esa moneda. Los listados de corte mantienen `ciclo=AAAA-MM` y `fechaEvaluacion` opcionales; por defecto toman el mes y la fecha actuales de Lima.
+
+
+---
+
+## Despliegue académico en AWS
+
+La aplicación utiliza Amazon EC2 (Amazon Linux 2023, t3.small, EBS gp3 de 20 GiB) y Amazon RDS PostgreSQL 16 con acceso público desactivado. En EC2, Caddy termina HTTPS y envía las solicitudes al contenedor frontend (Nginx); este sirve React y reenvía `/api/` al backend por la red interna de Docker.
+
+```text
+Navegador -> HTTPS / Caddy -> Nginx / React -> API Spring Boot -> RDS PostgreSQL
+                                                    |
+                                        volumen productos_data
+```
+
+Las imágenes del backend y frontend se construyen en una máquina local y se transfieren a EC2 con `docker save`, SCP y `docker load`. El despliegue es manual; no utiliza ECR ni CI/CD.
+
+### Construcción de la imagen
+
+Desde la raíz del backend:
+
+```bash
+docker build -t jades-backend:1.0 .
+```
+
+Construye también `jades-frontend:1.0` desde su repositorio. El Dockerfile del backend compila con JDK 21 y ejecuta el JAR con JRE 21.
+
+### Docker Compose
+
+El archivo de despliegue se mantiene en la carpeta `~/jades-deploy` de EC2, separado de los repositorios. Configuración de referencia de los servicios:
+
+```yaml
+name: jades
+services:
+  backend:
+    image: jades-backend:1.0
+    restart: unless-stopped
+    environment:
+      DB_URL: ${DB_URL}
+      DB_USER: postgres
+      DB_PASSWORD: ${DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      JADES_FRONTEND_ORIGIN: ${PUBLIC_URL}
+      PRODUCTOS_IMAGENES_DIR: /app/uploads/productos
+      PRODUCTOS_IMAGENES_BASE_URL: ${PUBLIC_URL}
+      TZ: America/Lima
+    volumes:
+      - productos_data:/app/uploads/productos
+  frontend:
+    image: jades-frontend:1.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8088:80"
+    depends_on:
+      - backend
+volumes:
+  productos_data:
+```
+
+Caddy se configura en `compose.override.yml` con los puertos 80 y 443, un Caddyfile montado en solo lectura y volúmenes persistentes para sus certificados. El archivo `.env` del servidor contiene la URL JDBC de RDS (con `sslmode=require`), la contraseña, el secreto JWT y `PUBLIC_URL`. Debe mantenerse privado y fuera de Git.
+
+```bash
+docker compose up -d
+docker compose ps
+```
+
+Los puertos 8080 y 5432 no se exponen a Internet. SSH se limita a la IP autorizada; HTTP y HTTPS se permiten para el acceso web. RDS acepta conexiones desde la infraestructura EC2 autorizada. Conserva respaldos de PostgreSQL y del volumen de imágenes. No utilices `docker compose down -v` sobre el entorno desplegado.
+
+El conjunto de datos académico se preparó por separado y no forma parte del inicio automático de Spring Boot. Las credenciales de demostración se entregan por un canal privado.
