@@ -10,7 +10,10 @@ import org.hibernate.annotations.ColumnDefault;
 @Getter
 @Setter
 @Entity
-@Table(name = "usuario")
+@Table(name = "usuario", uniqueConstraints = {
+        @UniqueConstraint(name = "uk_usuario_correo", columnNames = "correo_usuario"),
+        @UniqueConstraint(name = "uk_usuario_dni", columnNames = "dni_usuario")
+})
 public class Usuario {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -26,6 +29,10 @@ public class Usuario {
     @NotNull
     @Column(name = "nombre_usuario", nullable = false, length = 200)
     private String nombreUsuario;
+
+    @Size(max = 8)
+    @Column(name = "dni_usuario", length = 8)
+    private String dniUsuario;
 
     @Size(max = 150)
     @NotNull
