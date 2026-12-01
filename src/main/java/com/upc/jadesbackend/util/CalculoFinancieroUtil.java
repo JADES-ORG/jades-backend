@@ -305,9 +305,7 @@ public final class CalculoFinancieroUtil {
 
     /*
      * HU-11: Cálculo de deuda de pago único.
-     * Permite calcular el interés compensatorio de una compra
-     * utilizando tasas nominales o efectivas y el período
-     * comprendido entre la compra y la fecha de pago.
+     * Sobrecarga compatible si no se especifica fechaVencimiento (toma fechaPago como corte).
      */
     public static ResultadoPagoUnico calcularPagoUnico(
             BigDecimal capital,
@@ -317,15 +315,46 @@ public final class CalculoFinancieroUtil {
             BigDecimal valorTasa,
             String periodoTasa,
             String capitalizacionTasa) {
+        return calcularPagoUnico(
+                capital,
+                fechaVenta,
+                fechaPago,
+                fechaPago,
+                tipoTasa,
+                valorTasa,
+                periodoTasa,
+                capitalizacionTasa
+        );
+    }
+
+    /*
+     * HU-11: Cálculo de deuda de pago único.
+     * El interés compensatorio solo corre hasta fechaVencimiento (si paga antes, hasta fechaPago;
+     * si paga después, los días posteriores a fechaVencimiento ya no generan compensatorio sino mora).
+     */
+    public static ResultadoPagoUnico calcularPagoUnico(
+            BigDecimal capital,
+            LocalDate fechaVenta,
+            LocalDate fechaVencimiento,
+            LocalDate fechaPago,
+            String tipoTasa,
+            BigDecimal valorTasa,
+            String periodoTasa,
+            String capitalizacionTasa) {
 
         validarNoNegativo(capital, "capital");
 
-        if (fechaVenta == null || fechaPago == null
+        if (fechaVenta == null || fechaVencimiento == null || fechaPago == null
+                || fechaVencimiento.isBefore(fechaVenta)
                 || fechaPago.isBefore(fechaVenta)) {
             throw new IllegalArgumentException("Las fechas de la operación son inválidas");
         }
 
-        long dias = ChronoUnit.DAYS.between(fechaVenta, fechaPago);
+        LocalDate fechaCorteCompensatorio = fechaPago.isAfter(fechaVencimiento)
+                ? fechaVencimiento
+                : fechaPago;
+
+        long dias = ChronoUnit.DAYS.between(fechaVenta, fechaCorteCompensatorio);
 
         if (dias > Integer.MAX_VALUE) {
             throw new IllegalArgumentException("El período de financiamiento es inválido");
@@ -338,7 +367,9 @@ public final class CalculoFinancieroUtil {
                 capitalizacionTasa
         );
 
-        BigDecimal tasaPeriodo = convertirTasaEfectiva(ted, 1, (int) dias);
+        BigDecimal tasaPeriodo = dias == 0
+                ? BigDecimal.ZERO.setScale(DECIMALES_TASA, REDONDEO)
+                : convertirTasaEfectiva(ted, 1, (int) dias);
 
         BigDecimal capitalRedondeado = redondearMoneda(capital);
 
@@ -355,5 +386,4 @@ public final class CalculoFinancieroUtil {
                 capitalRedondeado.add(interes)
         );
     }
-
 }
