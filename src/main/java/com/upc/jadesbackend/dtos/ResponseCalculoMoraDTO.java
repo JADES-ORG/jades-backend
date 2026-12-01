@@ -21,6 +21,7 @@ public record ResponseCalculoMoraDTO(
         BigDecimal baseMora,
         BigDecimal tasaMoraDiaria,
         BigDecimal interesMoratorio,
+        BigDecimal interesCompensatorio,
         BigDecimal totalExigible,
         String estadoCuota,
         String moneda

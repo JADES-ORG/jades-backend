@@ -302,7 +302,7 @@ public class FacturacionCorteService {
                         c.getNumeroCuota(),
                         venc,
                         c.getAmortizacion(),
-                        c.getInteresCuota(),
+                        moraDto.interesCompensatorio(),
                         c.getImporte(),
                         moraDto.diasAtraso(),
                         moraDto.interesMoratorio(),
@@ -314,7 +314,7 @@ public class FacturacionCorteService {
                 ));
 
                 totalCapital = totalCapital.add(c.getAmortizacion());
-                totalInteres = totalInteres.add(c.getInteresCuota());
+                totalInteres = totalInteres.add(moraDto.interesCompensatorio());
                 totalMora = totalMora.add(moraDto.interesMoratorio());
                 totalExigible = totalExigible.add(moraDto.totalExigible());
 

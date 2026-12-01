@@ -254,6 +254,22 @@ public final class CalculoFinancieroUtil {
     // Mora (HU-14)
     // ------------------------------------------------------------------
 
+    /**
+     * Interés compensatorio de pago único hasta la fecha efectiva, con la TED histórica.
+     * Mantiene la misma precisión de tasa y redondeo del cálculo original del pago único.
+     */
+    public static BigDecimal calcularInteresCompensatorio(BigDecimal capital, BigDecimal ted,
+                                                          LocalDate fechaVenta, LocalDate fechaPago) {
+        validarNoNegativo(capital, "capital");
+        validarNoNegativo(ted, "tasa compensatoria diaria");
+        if (fechaVenta == null || fechaPago == null || fechaPago.isBefore(fechaVenta)) {
+            throw new IllegalArgumentException("Las fechas de la operación son inválidas");
+        }
+        int dias = Math.toIntExact(ChronoUnit.DAYS.between(fechaVenta, fechaPago));
+        BigDecimal tasaPeriodo = convertirTasaEfectiva(ted, 1, dias);
+        return redondearMoneda(redondearMoneda(capital).multiply(tasaPeriodo, MC));
+    }
+
     /** Días de atraso; 0 si se paga en la fecha de vencimiento o antes. */
     public static long diasAtraso(LocalDate fechaVencimiento, LocalDate fechaPago) {
         return Math.max(0L, ChronoUnit.DAYS.between(fechaVencimiento, fechaPago));
@@ -342,9 +358,7 @@ public final class CalculoFinancieroUtil {
 
         BigDecimal capitalRedondeado = redondearMoneda(capital);
 
-        BigDecimal interes = redondearMoneda(
-                capitalRedondeado.multiply(tasaPeriodo, MC)
-        );
+        BigDecimal interes = calcularInteresCompensatorio(capitalRedondeado, ted, fechaVenta, fechaPago);
 
         return new ResultadoPagoUnico(
                 capitalRedondeado,

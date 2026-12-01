@@ -243,18 +243,8 @@ public class PagoService {
         if (soloCapital) return new Importe(cuota, capital, BigDecimal.ZERO, BigDecimal.ZERO, 0);
 
         Venta venta = credito.getIdVenta();
-        if ("UNICO".equals(venta.getModalidadPago()) && fecha.isBefore(cuota.getFechaVencimiento())) {
-            BigDecimal ted = credito.getTasaEfectivaDiariaAplicada();
-            if (ted == null || ted.signum() < 0)
-                throw new NegocioException(HttpStatus.CONFLICT, "Falta la tasa compensatoria histórica del crédito");
-            int dias = Math.toIntExact(ChronoUnit.DAYS.between(venta.getFechaVenta(), fecha));
-            BigDecimal tasaPeriodo = CalculoFinancieroUtil.convertirTasaEfectiva(ted, 1, dias);
-            interes = CalculoFinancieroUtil.redondearMoneda(capital.multiply(tasaPeriodo));
-            return new Importe(cuota, capital, interes, BigDecimal.ZERO, 0);
-        }
-
-        ResponseCalculoMoraDTO mora = moraService.construirDetalleMora(cuota, credito, venta, fecha);
-        return new Importe(cuota, capital, interes, mora.interesMoratorio(), mora.diasAtraso());
+        ResponseCalculoMoraDTO mora = moraService.construirImportePago(cuota, credito, venta, fecha);
+        return new Importe(cuota, capital, mora.interesCompensatorio(), mora.interesMoratorio(), mora.diasAtraso());
     }
 
     private ResponseLiquidacionDTO resumen(Credito credito, LocalDateTime momento, List<Importe> importes) {

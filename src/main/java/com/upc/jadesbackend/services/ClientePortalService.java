@@ -1,6 +1,7 @@
 package com.upc.jadesbackend.services;
 
 import com.upc.jadesbackend.dtos.ResponseCuentaCorrienteDTO;
+import com.upc.jadesbackend.dtos.ResponseCalculoMoraDTO;
 import com.upc.jadesbackend.dtos.ResponseCondicionCrediticiaDTO;
 import com.upc.jadesbackend.dtos.ResponseVentaDTO;
 import com.upc.jadesbackend.dtos.ResponseTiendaClienteDTO;
@@ -112,10 +113,11 @@ public class ClientePortalService {
             boolean pagada = pagoPorCuota.containsKey(cuota.getId());
             boolean vencida = !pagada && cuota.getFechaVencimiento().isBefore(hoy);
             BigDecimal capital = nvl(cuota.getAmortizacion());
-            BigDecimal interes = nvl(cuota.getInteresCuota());
-            BigDecimal moraPendiente = pagada ? CERO : moraService.construirDetalleMora(
-                    cuota, cuota.getIdCredito(), cuota.getIdCredito().getIdVenta(), hoy).interesMoratorio();
-            BigDecimal importePendiente = pagada ? CERO : nvl(cuota.getImporte()).add(moraPendiente);
+            ResponseCalculoMoraDTO detalle = pagada ? null : moraService.construirDetalleMora(
+                    cuota, cuota.getIdCredito(), cuota.getIdCredito().getIdVenta(), hoy);
+            BigDecimal interes = pagada ? nvl(cuota.getInteresCuota()) : detalle.interesCompensatorio();
+            BigDecimal moraPendiente = pagada ? CERO : detalle.interesMoratorio();
+            BigDecimal importePendiente = pagada ? CERO : detalle.totalExigible();
             if (!pagada) {
                 capitalPendiente = capitalPendiente.add(capital);
                 interesPendiente = interesPendiente.add(interes);

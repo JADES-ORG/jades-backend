@@ -25,6 +25,8 @@ import java.util.*;
  *   <li>Base imponible: se calcula únicamente sobre la cuota vencida exigible, no sobre el saldo total.</li>
  *   <li>Fórmula: {@code Mora = CuotaVencida * ((1 + TEDmora)^dias_atraso - 1)}.</li>
  *   <li>Un pago realizado en plazo (o cuota aún no vencida) no genera mora (0.00).</li>
+ *   <li>En pago único vencido, el interés compensatorio continúa hasta la fecha de evaluación/pago.</li>
+ *   <li>La base moratoria conserva el importe pactado al vencimiento; no incluye el interés adicional.</li>
  *   <li>La mora se presenta en concepto separado: base, tasa, días, mora y total exigible.</li>
  * </ul>
  */
@@ -102,6 +104,18 @@ public class MoraService {
     }
 
     ResponseCalculoMoraDTO construirDetalleMora(Cuota cuota, Credito credito, Venta venta, LocalDate fechaRef, LocalDateTime limiteCorte) {
+        return construirDetalleMora(cuota, credito, venta, fechaRef, limiteCorte, false);
+    }
+
+    // El cobro anticipado de pago único liquida hasta la fecha efectiva; las
+    // consultas de obligaciones no vencidas siguen proyectando la cuota pactada.
+    ResponseCalculoMoraDTO construirImportePago(Cuota cuota, Credito credito, Venta venta, LocalDate fechaRef) {
+        return construirDetalleMora(cuota, credito, venta, fechaRef, null, true);
+    }
+
+    private ResponseCalculoMoraDTO construirDetalleMora(Cuota cuota, Credito credito, Venta venta,
+                                                         LocalDate fechaRef, LocalDateTime limiteCorte,
+                                                         boolean pagoEfectivo) {
         Optional<Pago> pagoOpt = pagos.findByIdCuota_Id(cuota.getId());
         String moneda = venta.getMonedaVenta() != null ? venta.getMonedaVenta() : "PEN";
         BigDecimal tasaMoraDiaria = credito.getTasaMoraDiariaAplicada();
@@ -119,9 +133,10 @@ public class MoraService {
                     p.getDiasAtraso() == null ? 0L : p.getDiasAtraso().longValue(),
                     p.getDiasAtraso() != null && p.getDiasAtraso() > 0,
                     true,
-                    p.getCapitalPagado().add(p.getInteresPagado()),
+                    "UNICO".equals(venta.getModalidadPago()) ? cuota.getImporte() : p.getCapitalPagado().add(p.getInteresPagado()),
                     tasaMoraDiaria,
                     p.getMoraPagada() == null ? BigDecimal.ZERO : p.getMoraPagada(),
+                    p.getInteresPagado(),
                     p.getTotalExigible() == null ? cuota.getImporte() : p.getTotalExigible(),
                     "PAGADA",
                     moneda
@@ -132,6 +147,17 @@ public class MoraService {
         if (dias > 0 && tasaMoraDiaria == null)
             throw new NegocioException(HttpStatus.CONFLICT, "Falta la tasa moratoria histórica de este crédito");
         ResultadoMora resultadoMora = CalculoFinancieroUtil.calcularMora(cuota.getImporte(), tasaMoraDiaria == null ? BigDecimal.ZERO : tasaMoraDiaria, dias);
+
+        BigDecimal interes = cuota.getInteresCuota();
+        if ("UNICO".equals(venta.getModalidadPago())
+                && (dias > 0 || (pagoEfectivo && fechaRef.isBefore(cuota.getFechaVencimiento())))) {
+            BigDecimal ted = credito.getTasaEfectivaDiariaAplicada();
+            if (ted == null || ted.signum() < 0)
+                throw new NegocioException(HttpStatus.CONFLICT, "Falta la tasa compensatoria histórica del crédito");
+            interes = CalculoFinancieroUtil.calcularInteresCompensatorio(
+                    cuota.getAmortizacion(), ted, venta.getFechaVenta(), fechaRef);
+        }
+        BigDecimal totalExigible = cuota.getAmortizacion().add(interes).add(resultadoMora.interesMoratorio());
 
         boolean enMora = dias > 0;
         String estadoCuota = enMora ? "EN_MORA" : "PROGRAMADA";
@@ -150,7 +176,8 @@ public class MoraService {
                 resultadoMora.baseMora(),
                 resultadoMora.tasaMoraDiaria(),
                 resultadoMora.interesMoratorio(),
-                resultadoMora.totalExigible(),
+                interes,
+                totalExigible,
                 estadoCuota,
                 moneda
         );
@@ -189,7 +216,7 @@ public class MoraService {
                 ResponseCalculoMoraDTO detalle = construirDetalleMora(c, cred, v, fechaRef);
                 cuotasVencidas.add(detalle);
 
-                totalCuotas = totalCuotas.add(detalle.baseMora());
+                totalCuotas = totalCuotas.add(detalle.totalExigible().subtract(detalle.interesMoratorio()));
                 totalMora = totalMora.add(detalle.interesMoratorio());
                 totalExigible = totalExigible.add(detalle.totalExigible());
             }
