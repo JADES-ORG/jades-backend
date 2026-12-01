@@ -119,7 +119,8 @@ public class MoraService {
                     p.getDiasAtraso() == null ? 0L : p.getDiasAtraso().longValue(),
                     p.getDiasAtraso() != null && p.getDiasAtraso() > 0,
                     true,
-                    p.getCapitalPagado().add(p.getInteresPagado()),
+                    p.getDiasAtraso() != null && p.getDiasAtraso() > 0
+                            ? cuota.getImporte() : p.getCapitalPagado().add(p.getInteresPagado()),
                     tasaMoraDiaria,
                     p.getMoraPagada() == null ? BigDecimal.ZERO : p.getMoraPagada(),
                     p.getTotalExigible() == null ? cuota.getImporte() : p.getTotalExigible(),
@@ -132,6 +133,20 @@ public class MoraService {
         if (dias > 0 && tasaMoraDiaria == null)
             throw new NegocioException(HttpStatus.CONFLICT, "Falta la tasa moratoria histórica de este crédito");
         ResultadoMora resultadoMora = CalculoFinancieroUtil.calcularMora(cuota.getImporte(), tasaMoraDiaria == null ? BigDecimal.ZERO : tasaMoraDiaria, dias);
+
+        BigDecimal interesAdicional = BigDecimal.ZERO;
+        if (dias > 0) {
+            BigDecimal ted = credito.getTasaEfectivaDiariaAplicada();
+            if (ted == null || ted.signum() < 0)
+                throw new NegocioException(HttpStatus.CONFLICT, "Falta la tasa compensatoria histórica del crédito");
+            if ("UNICO".equals(venta.getModalidadPago())) {
+                long diasFinanciamiento = CalculoFinancieroUtil.diasAtraso(venta.getFechaVenta(), fechaRef);
+                interesAdicional = CalculoFinancieroUtil.calcularInteresCompensatorio(cuota.getAmortizacion(), ted, diasFinanciamiento)
+                        .subtract(cuota.getInteresCuota()).max(BigDecimal.ZERO);
+            } else {
+                interesAdicional = CalculoFinancieroUtil.calcularInteresCompensatorio(cuota.getAmortizacion(), ted, dias);
+            }
+        }
 
         boolean enMora = dias > 0;
         String estadoCuota = enMora ? "EN_MORA" : "PROGRAMADA";
@@ -150,7 +165,7 @@ public class MoraService {
                 resultadoMora.baseMora(),
                 resultadoMora.tasaMoraDiaria(),
                 resultadoMora.interesMoratorio(),
-                resultadoMora.totalExigible(),
+                resultadoMora.totalExigible().add(interesAdicional),
                 estadoCuota,
                 moneda
         );

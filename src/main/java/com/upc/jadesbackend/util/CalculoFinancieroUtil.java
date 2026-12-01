@@ -259,6 +259,14 @@ public final class CalculoFinancieroUtil {
         return Math.max(0L, ChronoUnit.DAYS.between(fechaVencimiento, fechaPago));
     }
 
+    public static BigDecimal calcularInteresCompensatorio(BigDecimal capital, BigDecimal tasaEfectivaDiaria, long dias) {
+        validarNoNegativo(capital, "capital");
+        validarNoNegativo(tasaEfectivaDiaria, "tasa compensatoria diaria");
+        if (dias <= 0) return redondearMoneda(BigDecimal.ZERO);
+        BigDecimal tasaPeriodo = convertirTasaEfectiva(tasaEfectivaDiaria, 1, Math.toIntExact(dias));
+        return redondearMoneda(capital.multiply(tasaPeriodo, MC));
+    }
+
     /** Mora compuesta diaria sobre la cuota vencida: {@code cuota * ((1 + TEDm)^dias - 1)}. */
     public static ResultadoMora calcularMora(BigDecimal cuotaVencida, BigDecimal tasaMoraDiaria, long diasAtraso) {
         validarNoNegativo(cuotaVencida, "cuota vencida");
@@ -327,11 +335,6 @@ public final class CalculoFinancieroUtil {
         );
     }
 
-    /*
-     * HU-11: Cálculo de deuda de pago único.
-     * El interés compensatorio solo corre hasta fechaVencimiento (si paga antes, hasta fechaPago;
-     * si paga después, los días posteriores a fechaVencimiento ya no generan compensatorio sino mora).
-     */
     public static ResultadoPagoUnico calcularPagoUnico(
             BigDecimal capital,
             LocalDate fechaVenta,
@@ -350,11 +353,7 @@ public final class CalculoFinancieroUtil {
             throw new IllegalArgumentException("Las fechas de la operación son inválidas");
         }
 
-        LocalDate fechaCorteCompensatorio = fechaPago.isAfter(fechaVencimiento)
-                ? fechaVencimiento
-                : fechaPago;
-
-        long dias = ChronoUnit.DAYS.between(fechaVenta, fechaCorteCompensatorio);
+        long dias = ChronoUnit.DAYS.between(fechaVenta, fechaPago);
 
         if (dias > Integer.MAX_VALUE) {
             throw new IllegalArgumentException("El período de financiamiento es inválido");

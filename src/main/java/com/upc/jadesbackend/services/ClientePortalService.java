@@ -113,9 +113,14 @@ public class ClientePortalService {
             boolean vencida = !pagada && cuota.getFechaVencimiento().isBefore(hoy);
             BigDecimal capital = nvl(cuota.getAmortizacion());
             BigDecimal interes = nvl(cuota.getInteresCuota());
-            BigDecimal moraPendiente = pagada ? CERO : moraService.construirDetalleMora(
-                    cuota, cuota.getIdCredito(), cuota.getIdCredito().getIdVenta(), hoy).interesMoratorio();
-            BigDecimal importePendiente = pagada ? CERO : nvl(cuota.getImporte()).add(moraPendiente);
+            BigDecimal moraPendiente = CERO;
+            BigDecimal importePendiente = CERO;
+            if (!pagada) {
+                var detalleMora = moraService.construirDetalleMora(cuota, cuota.getIdCredito(), cuota.getIdCredito().getIdVenta(), hoy);
+                moraPendiente = detalleMora.interesMoratorio();
+                interes = interes.add(detalleMora.getInteresCompensatorioAdicional());
+                importePendiente = detalleMora.totalExigible();
+            }
             if (!pagada) {
                 capitalPendiente = capitalPendiente.add(capital);
                 interesPendiente = interesPendiente.add(interes);

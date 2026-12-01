@@ -254,6 +254,7 @@ public class PagoService {
         }
 
         ResponseCalculoMoraDTO mora = moraService.construirDetalleMora(cuota, credito, venta, fecha);
+        interes = interes.add(mora.getInteresCompensatorioAdicional());
         return new Importe(cuota, capital, interes, mora.interesMoratorio(), mora.diasAtraso());
     }
 

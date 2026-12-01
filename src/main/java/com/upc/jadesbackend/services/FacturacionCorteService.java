@@ -294,6 +294,7 @@ public class FacturacionCorteService {
                 validarMoneda(moneda, v);
                 ResponseCalculoMoraDTO moraDto = moraService.construirDetalleMora(c, cred, v, fechaRef, limiteCorte);
 
+                BigDecimal interesExigible = c.getInteresCuota().add(moraDto.getInteresCompensatorioAdicional());
                 obligaciones.add(new ObligacionExigible(
                         c.getId(),
                         cred.getId(),
@@ -302,7 +303,7 @@ public class FacturacionCorteService {
                         c.getNumeroCuota(),
                         venc,
                         c.getAmortizacion(),
-                        c.getInteresCuota(),
+                        interesExigible,
                         c.getImporte(),
                         moraDto.diasAtraso(),
                         moraDto.interesMoratorio(),
@@ -314,7 +315,7 @@ public class FacturacionCorteService {
                 ));
 
                 totalCapital = totalCapital.add(c.getAmortizacion());
-                totalInteres = totalInteres.add(c.getInteresCuota());
+                totalInteres = totalInteres.add(interesExigible);
                 totalMora = totalMora.add(moraDto.interesMoratorio());
                 totalExigible = totalExigible.add(moraDto.totalExigible());
 

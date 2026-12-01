@@ -24,4 +24,9 @@ public record ResponseCalculoMoraDTO(
         BigDecimal totalExigible,
         String estadoCuota,
         String moneda
-) {}
+) {
+    public BigDecimal getInteresCompensatorioAdicional() {
+        if (diasAtraso <= 0) return BigDecimal.ZERO.setScale(2);
+        return totalExigible.subtract(baseMora).subtract(interesMoratorio).max(BigDecimal.ZERO);
+    }
+}

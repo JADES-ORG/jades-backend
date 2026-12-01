@@ -19,4 +19,8 @@ public record ResponseMoraClienteDTO(
         BigDecimal totalDeudaExigible,
         String moneda,
         List<ResponseCalculoMoraDTO> cuotasEnMora
-) {}
+) {
+    public BigDecimal getTotalInteresCompensatorioAdicional() {
+        return totalDeudaExigible.subtract(totalCuotasVencidas).subtract(totalMoraAcumulada).max(BigDecimal.ZERO);
+    }
+}
